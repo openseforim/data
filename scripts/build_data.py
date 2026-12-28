@@ -75,7 +75,7 @@ def text(e, more=frozenset()):
             lab = label(x)
             letters.append(lab)
             lab = lab.strip("[]")
-            out.append(f"[{'p. ' if lab[:1].isdigit() else ''}{lab}]")
+            out.append(f"[{lab if re.match('pp?[.]', lab) else 'p. ' + lab}]")
         else:
             inner(x)
             if x.tag in BLOCKS or x.tag == "br":

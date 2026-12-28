@@ -7,14 +7,14 @@ async function check({ each = 4, seed = 1, only = null } = {}) {
   const rnd = n => { s = (s * 48271) % 2147483647; return s % n; };
   const get = async u => { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw Error(r.status + ' ' + u); return r.text(); };
   const letters = t => t.replace(/\s+/g, '');
-  const bare = t => letters(t.replace(/\[\^[^\]\s]*\]|\[(?:pp?\. )?[^\]]*\]/g, m => /^\[\^|^\[pp?\. |^\[(f|S|col)\. /.test(m) ? '' : m));
+  const bare = t => letters(t.replace(/\[\^[^\]\s]*\]|\[pp?\. [^\]]*\]/g, ''));
   const TOOLS = '.ptool,.anchor,a.self,.scanlink,a.sefaria,.fix,.scanimg,.ln,.sn,.warn,button,script,style,.n,.fnback,.fnup,a.sef-entry,a.pg,a.fn,.tn-lbl,.adto';
   const own = (el, note) => {
     const c = el.cloneNode(true);
     c.querySelectorAll('sup').forEach(x => { if (x.querySelector('a[href^="#"]')) x.remove(); });
     c.querySelectorAll(TOOLS).forEach(x => x.remove());
     if (note) { const a = c.querySelector('a'); if (a && c.firstElementChild === a && a.getAttribute('href')[0] === '#' && a.textContent.length < 14) a.remove(); }
-    return letters(c.textContent);
+    return bare(c.textContent);                           // Me'or Einayim prints its [p. 12] as words
   };
   const works = JSON.parse(await get('/data/works.json')).works.filter(w => !only || only.includes(w.slug)), faults = [];
   let passages = 0, inPage = 0;
