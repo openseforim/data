@@ -1,8 +1,14 @@
 """site/index.html from site/guide.md:  python scripts/guide_page.py <guide.md> <index.html>   (needs the package markdown)"""
-import pathlib, re, sys
+import json, pathlib, re, sys
 import markdown
 
-DESC = "How programs and AI agents read, search and cite the texts of Open Seforim: Markdown copies, JSONL, SQLite, and a lasting address for each passage."
+DESC = "How programs and AI agents read, search and cite the texts of Open Seforim: Markdown copies, JSONL, SQLite and Parquet, and a lasting address for each passage."
+FILES = "https://github.com/openseforim/data/releases/download/latest/openseforim"
+DATASET = {"@context": "https://schema.org", "@type": "Dataset", "name": "Open Seforim: Hebrew and Judaica texts with English translations", "description": DESC,
+           "url": "https://openseforim.org/data/", "license": "https://creativecommons.org/licenses/by-sa/4.0/", "isAccessibleForFree": True, "inLanguage": ["he", "arc", "yi", "de", "la", "syr", "en"],
+           "creator": {"@type": "Person", "name": "Ezra Brand", "url": "https://www.ezrabrand.com/"}, "publisher": {"@type": "Organization", "name": "Open Seforim", "url": "https://openseforim.org/"},
+           "distribution": [{"@type": "DataDownload", "encodingFormat": f, "contentUrl": FILES + x} for f, x in
+                            (("application/vnd.apache.parquet", ".parquet"), ("application/gzip", ".jsonl.gz"), ("application/gzip", ".sqlite.gz"))]}
 src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
 title = re.match(r"# (.+)", src)[1]
 body = markdown.markdown(src, extensions=["tables", "fenced_code", "toc"])
@@ -15,6 +21,7 @@ pathlib.Path(sys.argv[2]).write_text(f"""<!doctype html>
 <link rel="canonical" href="https://openseforim.org/data/">
 <link rel="alternate" type="text/markdown" href="https://openseforim.org/data/guide.md">
 <meta property="og:title" content="{title} · Open Seforim"><meta property="og:type" content="article"><meta property="og:url" content="https://openseforim.org/data/"><meta property="og:image" content="https://openseforim.org/assets/og.png">
+<script type="application/ld+json">{json.dumps(DATASET, ensure_ascii=False)}</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script>var osT=localStorage.getItem('os-theme');osT&&osT!='auto'&&document.documentElement.setAttribute('data-theme',osT)</script>
 <link rel="stylesheet" href="/assets/os.css">

@@ -8,7 +8,9 @@ Markdown, JSONL and SQLite copies of all the works of [Open Seforim](https://ope
 - `.github/workflows/build.yml` does all this each day and after a push. Nothing that it makes is in git.
 - `https://openseforim.org/llms.txt`, the entry for agents, is made by the site's own build (`llms_txt` in `build.py` of [the site](https://github.com/openseforim/openseforim.github.io)).
 
-**Where the files are, and why.** GitHub Pages allows 1 GB for a site, so the chapters and the JSONL of each work are there. The two files of the whole library are assets of the release `latest`, because Pages has a limit for its traffic.
+**Long chapters.** The page readers of AI agents cut a long file: agentdocsspec.com asks for less than 50,000 characters a page, and names 100,000 as the limit of a common tool. So a longer chapter also has parts (`<page>/1.md`), each passage with its notes, and the address of each part is written out, because some tools open only addresses that they have seen.
+
+**Where the files are, and why.** GitHub Pages allows 1 GB for a site, so the chapters and the JSONL of each work are there. The files of the whole library are assets of the release `latest`, because Pages has a limit for its traffic.
 
 **Search engines.** The Markdown copies must not count as second pages of the same text. GitHub Pages cannot send a `Link: rel="canonical"` or `X-Robots-Tag` header, and Markdown has no place for a canonical link. So `robots.txt` closes `/data/*.md` and `/data/*.jsonl` to the search engines by name (Googlebot, Bingbot and others) and leaves them open to all other programs. The copies are not in the sitemap, and each names its page at the top.
 

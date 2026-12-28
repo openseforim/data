@@ -13,15 +13,24 @@ out/works.json            the works, with their numbers and the addresses of the
 out/<slug>.jsonl          one passage a line (the fields: record())
 out/<slug>/index.md       the work and its chapters
 out/<slug>/<page>.md      one chapter: the same name as the page, .md for .html
-release/openseforim.jsonl.gz, release/openseforim.sqlite.gz   the whole library
+out/<slug>/<page>/1.md    the parts of a long chapter, each passage with its notes: the page readers of agents cut a long file (at 100,000
+                          characters or before), and agentdocsspec.com asks for less than 50,000
+release/openseforim.jsonl.gz, openseforim.sqlite.gz, openseforim.parquet   the whole library (Parquet: when pyarrow is installed)
 
 The build stops when passages of search.json are not on their page, or have another text there (more than LOST of a work): a half-read
 site must not become data."""
 import collections, concurrent.futures, gzip, json, os, pathlib, re, shutil, sqlite3, sys, time, unicodedata
 from lxml import html as LH
+try:
+    import pyarrow
+    import pyarrow.parquet
+except ImportError:
+    pyarrow = None
 
 SITE = "https://openseforim.org"
 LOST = 0.01
+PART = 45_000                    # characters of a Markdown file
+AGENTS = f"> Open Seforim for AI agents, how to find and cite a passage: {SITE}/llms.txt\n\n"
 NOTE_LI = re.compile(r"(?:[ne]\d[\w-]*|(?:tn|note)-[\w-]+|ad-\d+)$")
 LANGS = {"he", "la", "de", "syr", "ar"}
 DROP = {"ptool", "anchor", "scanlink", "fix", "scanimg", "ln", "sn", "n", "fnback", "fnup"}       # the tools of a page, as in oskit.export (JUNK)
@@ -220,28 +229,66 @@ def md_head(w, extra):
     return "---\n" + "".join(f"{k}: {json.dumps(x, ensure_ascii=False)}\n" for k, x in v.items() if x) + "---\n\n"
 
 
-def md_chapter(w, page, title, recs):
-    url = f"{SITE}/{w['slug']}/{page}"
-    out = [md_head(w, {"chapter": title, "page": url, "cite": f"{plain(w.get('cite') or w['title'])}. {title}, ID. {url}#ID"}), f"# {title}\n\n",
-           f"Address of a passage: {url}#ID, where ID is the word after ### (for example {recs[0]['url']}).\n"]
-    sec = None
+def md_passages(recs):
+    out, sec = [], None
     for r in recs:
         s = r["section"] or ("Notes of the source text" if r["kind"] == "note" else "Text")
         if s != sec:
             out.append(f"\n## {s}\n")
             sec = s
         bits = [r["anchor"] or f"(no ID, place {r['n']})", r["printed_page"], f"note on {r['on']}" if r["on"] else "", f"notes: {', '.join(r['notes'])}" if r["notes"] else ""]
-        out.append("\n### " + " · ".join(b for b in bits if b) + "\n")
-        if r["source"]:
-            out.append(f"\n{r['lang']}: {r['source']}\n")
-        if r["english"]:
-            out.append(f"\nen: {r['english']}\n")
+        out.append("\n### " + " · ".join(b for b in bits if b) + "\n"
+                   + (f"\n{r['lang']}: {r['source']}\n" if r["source"] else "") + (f"\nen: {r['english']}\n" if r["english"] else ""))
     return "".join(out)
 
 
+def cut(recs):
+    """A long chapter in pieces of at most PART characters, each passage with its notes (and the notes on these notes)."""
+    ids = {r["anchor"]: r for r in recs}
+    with_it = collections.defaultdict(list)
+    for r in recs:
+        x, seen = r, set()
+        while x["on"] in ids and x["on"] not in seen:
+            seen.add(x["on"])
+            x = ids[x["on"]]
+        with_it[id(x)].append(r)
+    pieces, size = [[]], 0
+    for group in (with_it[id(r)] for r in recs if id(r) in with_it):
+        n = len(md_passages(group))
+        if pieces[-1] and size + n > PART:
+            pieces.append([])
+            size = 0
+        pieces[-1] += group
+        size += n
+    order = {id(r): i for i, r in enumerate(recs)}
+    return [sorted(p, key=lambda r: order[id(r)]) for p in pieces]
+
+
+def md_chapter(w, page, title, recs):
+    """{name: text}: the whole chapter, and its parts when it is long (<page>/1.md, <page>/2.md ...)."""
+    url, copy = f"{SITE}/{w['slug']}/{page}", f"{SITE}/data/{w['slug']}/{page[:-5]}"
+    head = lambda more: (md_head(w, {"chapter": title, "page": url, "cite": f"{plain(w.get('cite') or w['title'])}. {title}, ID. {url}#ID"}) + f"# {title}\n\n" + AGENTS + more  # noqa: E731
+                         + f"Address of a passage: {url}#ID, where ID is the word after ### (for example {recs[0]['url']}).\n")
+    whole, pieces = md_passages(recs), cut(recs)
+    if len(whole) <= PART or len(pieces) < 2:
+        return {page[:-5] + ".md": head("") + whole}
+    names = []
+    for p in pieces:
+        own = [r for r in p if r["kind"] == "text"] or p
+        a, b = own[0]["anchor"] or f"place {own[0]['n']}", own[-1]["anchor"] or f"place {own[-1]['n']}"
+        names.append(a if a == b else f"{a} to {b}")
+    out = {page[:-5] + ".md": head(f"This file is long ({len(whole) // 1000},000 characters). The same text in {len(pieces)} parts, each passage with its notes:\n\n"
+                                   + "".join(f"- [part {i}: {n}]({copy}/{i}.md)\n" for i, n in enumerate(names, 1)) + "\n") + whole}
+    for i, (p, n) in enumerate(zip(pieces, names), 1):
+        near = " ".join(x for x in (f"Before: {copy}/{i - 1}.md" if i > 1 else "", f"Next: {copy}/{i + 1}.md" if i < len(pieces) else "") if x)
+        out[f"{page[:-5]}/{i}.md"] = head(f"Part {i} of {len(pieces)}: {n}. {near}\n\n") + md_passages(p)
+    return out
+
+
 def md_index(w, chapters, info):
+    """{name: text}: the work and its chapters; a long list of chapters in parts (index/1.md ...)."""
     s = f"{SITE}/data/{w['slug']}"
-    out = [md_head(w, {"page": w["url"]}), f"# {plain(w['title'])}\n\n"]
+    out = [md_head(w, {"page": w["url"]}), f"# {plain(w['title'])}\n\n", AGENTS]
     be = w.get("base_edition") or {}
     for k, v in (("Title in the original", w.get("title_he")), ("Author", w.get("author")), ("Status", w.get("status_label")), ("About", w.get("summary")),
                  ("Source edition", " ".join(x for x in (be.get("label"), be.get("scan_url")) if x)), ("Method", w.get("method")), ("Cite as", w.get("cite")),
@@ -249,16 +296,36 @@ def md_index(w, chapters, info):
                  ("Guide", f"{SITE}/data/guide.md")):
         if v:
             out.append(f"- {k}: {plain(v)}\n")
-    out.append("\n## Chapters\n\n")
-    for page, title, size in chapters:
-        out.append(f"- [{title.replace('[', '(').replace(']', ')')}]({s}/{page[:-5]}.md) ({max(1, round(size / 1000))} KB)\n")
-    return "".join(out)
+    lines = [f"- [{title.replace('[', '(').replace(']', ')')}]({s}/{page[:-5]}.md)" + (f" (long: {parts} parts, listed at its top)" if parts > 1 else "") + "\n"
+             for page, title, parts in chapters]
+    head = "".join(out) + "\n## Chapters\n\n"
+    if len(head) + sum(map(len, lines)) <= PART:
+        return {"index.md": head + "".join(lines)}
+    files, a = {}, 0
+    head += f"{len(chapters)} chapters, in lists:\n\n"
+    while a < len(lines):
+        b, n = a, 0
+        while b < len(lines) and (b == a or n + len(lines[b]) < PART - 2000):
+            n += len(lines[b])
+            b += 1
+        i = len(files) + 1
+        files[f"index/{i}.md"] = f"# {plain(w['title'])}: chapters {a + 1} to {b} of {len(lines)}\n\n{AGENTS}The work: {s}/index.md\n\n" + "".join(lines[a:b])
+        head += f"- [{a + 1} to {b}: {chapters[a][1]} ... {chapters[b - 1][1]}]({s}/index/{i}.md)\n".replace("[[", "[")
+        a = b
+    return {"index.md": head, **files}
 
 
 def bare(t):
     """The words as the text index has them: no points, accents, quotation marks or apostrophes; maqaf and hyphen are spaces."""
     t = unicodedata.normalize("NFD", OUR.sub("", t)).replace("\u05be", " ").replace("-", " ")
     return MARKS.sub("", "".join(c for c in t if unicodedata.category(c) != "Mn")).lower()
+
+
+def save(folder, files):
+    for name, t in files.items():
+        f = folder / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(t, encoding="utf-8", newline="\n")
 
 
 def main(live, works_json, out, rel):
@@ -276,7 +343,14 @@ def main(live, works_json, out, rel):
         create table passages(rowid integer primary key, id text, work text, page text, chapter text, n integer, anchor text, url text, kind text, section text,
                               lang text, source text, english text, printed_page text, notes text, on_passage text);
         create virtual table words using fts5(source, english, content='', tokenize='unicode61 remove_diacritics 2');""")
-    infos, bad, total = [], [], 0
+    infos, bad, total, table = [], [], 0, None
+    if pyarrow:
+        text = [(k, pyarrow.string()) for k in ("id", "work", "work_title", "page", "chapter")]
+        rest = [(k, pyarrow.string()) for k in ("anchor", "url", "kind", "section", "lang", "source", "english", "printed_page")]
+        table = pyarrow.parquet.ParquetWriter(rel / "openseforim.parquet", pyarrow.schema(text + [("n", pyarrow.int32())] + rest
+                                              + [("notes", pyarrow.list_(pyarrow.string())), ("on", pyarrow.string())]), compression="zstd")
+    else:
+        print("no Parquet file: pyarrow is not installed", flush=True)
     with gzip.open(rel / "openseforim.jsonl.gz", "wt", encoding="utf-8", compresslevel=6) as whole, \
          concurrent.futures.ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
         for w, (slug, chs, recs, lost, other) in zip(ws, pool.map(one_work, [(live, w) for w in ws])):
@@ -290,17 +364,18 @@ def main(live, works_json, out, rel):
             chapters = []
             for page, title in chs:
                 if by[page]:
-                    f = out / slug / (page[:-5] + ".md")
-                    f.parent.mkdir(parents=True, exist_ok=True)
-                    f.write_text(md_chapter(w, page, title, by[page]), encoding="utf-8", newline="\n")
-                    chapters.append((page, title, f.stat().st_size))
+                    files = md_chapter(w, page, title, by[page])
+                    save(out / slug, files)
+                    chapters.append((page, title, max(1, len(files) - 1)))
             k = collections.Counter(r["kind"] for r in recs)
             info = {"slug": slug, "title": plain(w["title"]), "title_he": w.get("title_he", ""), "author": w.get("author", ""), "status": plain(w.get("status_label")), "url": w["url"],
                     "source_languages": sorted({r["lang"] for r in recs if r["lang"]}), "chapters": len(chapters), "text": k["text"], "notes": k["note"],
                     "markdown": f"{SITE}/data/{slug}/index.md", "jsonl": f"{SITE}/data/{slug}.jsonl", "jsonl_bytes": len(lines.encode("utf-8")),
                     "licence": w.get("licence"), "doi": w.get("doi"), "cite": plain(w.get("cite"))}
             infos.append(info)
-            (out / slug / "index.md").write_text(md_index(w, chapters, info), encoding="utf-8", newline="\n")
+            save(out / slug, md_index(w, chapters, info))
+            if table:
+                table.write_table(pyarrow.Table.from_pylist(recs, schema=table.schema))
             db.execute("insert into works values(?,?,?,?,?,?,?,?,?)", (slug, info["title"], info["title_he"], info["author"], info["status"], w["url"],
                                                                      (w.get("licence") or {}).get("name"), w.get("doi"), info["cite"]))
             for r in recs:
@@ -319,6 +394,8 @@ def main(live, works_json, out, rel):
     db.close()
     with open(dbf, "rb") as a, gzip.open(str(dbf) + ".gz", "wb", compresslevel=6) as b:
         shutil.copyfileobj(a, b, 1 << 20)
+    if table:
+        table.close()
     built = time.strftime("%Y-%m-%d", time.gmtime())
     (out / "works.json").write_text(json.dumps({"built": built, "passages": total, "works": infos}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     md = [f for f in out.rglob("*.md")]

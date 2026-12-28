@@ -9,8 +9,10 @@ Open Seforim (<https://openseforim.org/>) publishes Hebrew and Judaica texts, an
 | The works, with their status, numbers and files | <https://openseforim.org/data/works.json> |
 | One work: its chapters | `https://openseforim.org/data/<work>/index.md` |
 | One chapter in Markdown | the address of the page with `/data` before the work and `.md` for `.html` |
+| A long chapter in parts | `.../<page>/1.md` and so on, at most about 45,000 characters each; the list is at the top of the chapter file |
 | One work, one passage a line (JSONL) | `https://openseforim.org/data/<work>.jsonl` |
 | The whole library, JSONL | <https://github.com/openseforim/data/releases/download/latest/openseforim.jsonl.gz> |
+| The whole library, Parquet (DuckDB, pandas) | <https://github.com/openseforim/data/releases/download/latest/openseforim.parquet> |
 | The whole library, SQLite with a text index | <https://github.com/openseforim/data/releases/download/latest/openseforim.sqlite.gz> |
 
 `<work>` is the short name in the address of a work: `weiss` in <https://openseforim.org/weiss/>. So the page <https://openseforim.org/weiss/part-18.html> has the copy <https://openseforim.org/data/weiss/part-18.md>.
@@ -66,7 +68,7 @@ The SQLite file has the tables `works`, `passages` (the same fields; `on` is `on
 
 **In a browser:** <https://openseforim.org/search/?q=living+water> searches all the works, also with Hebrew prefixes and other spellings of a name. It needs JavaScript.
 
-**With plain files:** read `works.json`, then the `index.md` of a work, then a chapter. To look for a word, get the JSONL of the work and search its lines.
+**With plain files:** read `works.json`, then the `index.md` of a work, then a chapter. A tool that shows only the beginning of a long file needs the parts of the chapter: read the list at its top. To look for a word, get the JSONL of the work and search its lines.
 
 **With SQLite:** the index has the words without vowel points, accents, quotation marks and apostrophes (`רמב"ם` is `רמבם`, *Ma'agal* is *maagal*), and a maqaf or a hyphen is a space. Write the question in the same way. A Hebrew word with a prefix (`המים`, `ומים`) is another word there: ask for the forms with `OR`.
 
@@ -102,6 +104,19 @@ q = """select p.url, w.title, p.english from words
 for question in ('english: "living water"', 'source: ("מים חיים" OR "המים החיים")'):
     for url, work, english in db.execute(q, (question,)):
         print(url, "|", work, "|", english[:80])
+```
+
+### Query the library without a download
+
+[DuckDB](https://duckdb.org/) (`pip install duckdb`) reads from the Parquet file only the columns that the question needs.
+
+```python
+import duckdb
+print(duckdb.sql("""
+    select work, count(*) as passages, min(url) as first_address
+    from 'https://github.com/openseforim/data/releases/download/latest/openseforim.parquet'
+    where kind = 'text' and english ilike '%phoenix%'
+    group by work order by passages desc limit 5"""))
 ```
 
 ### Check that a quotation is there
