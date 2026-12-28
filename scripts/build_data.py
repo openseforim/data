@@ -143,7 +143,8 @@ def read_page(path):
             page = m[1].strip()
         else:
             a = next((a for a in e.iter("a") if cls(a) & {"scanlink", "pg"}), None)
-            if a is not None and (t := " ".join(a.text_content().split()).strip("[]")):
+            t = " ".join(a.text_content().split()).strip("[]") if a is not None else ""
+            if t and not t.startswith(("scan", "unnumbered")):          # "scan 64" is no page of the book
                 page = f"p. {t}" if t[0].isdigit() else t
         par = e.getparent()
         r = {"lang": src_lang(src), "page": page, "src": text(src), "en": text(next(k for k in kids if is_en(k))),

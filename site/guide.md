@@ -66,11 +66,40 @@ The SQLite file has the tables `works`, `passages` (the same fields; `on` is `on
 
 ## Search
 
-**In a browser:** <https://openseforim.org/search/?q=living+water> searches all the works, also with Hebrew prefixes and other spellings of a name. It needs JavaScript.
+**Search in both languages.** A translation can have another word than the one you think of ("the authors of the Talmud" for "the sages"), so try the Hebrew words too, and synonyms.
+
+**In a browser:** <https://openseforim.org/search/?q=living+water> searches all the works, also with Hebrew prefixes and other spellings of a name. It needs JavaScript. The same search is a small module for programs: see the next section.
 
 **With plain files:** read `works.json`, then the `index.md` of a work, then a chapter. A tool that shows only the beginning of a long file needs the parts of the chapter: read the list at its top. To look for a word, get the JSONL of the work and search its lines.
 
 **With SQLite:** the index has the words without vowel points, accents, quotation marks and apostrophes (`רמב"ם` is `רמבם`, *Ma'agal* is *maagal*), and a maqaf or a hyphen is a space. Write the question in the same way. A Hebrew word with a prefix (`המים`, `ומים`) is another word there: ask for the forms with `OR`.
+
+### Search all the works with JavaScript
+
+The best search for Hebrew: it knows prefixes, full and short spelling, and names in several spellings. It reads only the pieces of the index that a question needs (about 0.4 MB). In a browser, also on another site:
+
+```text
+const { openLibrary } = await import('https://openseforim.org/search/library.js');
+```
+
+In Node, get the module first:
+
+```sh
+curl -s https://openseforim.org/search/library.js > library.mjs
+```
+
+```js
+import { openLibrary } from './library.mjs';
+const library = await openLibrary('https://openseforim.org/search/index/');
+for (const question of ['מים חיים', 'grandmother wood and stone']) {
+  const found = await library.search(question);            // or search(question, { work: 'weiss' })
+  console.log(question, found.total);
+  for (const p of await library.read(found.list.slice(0, 3)))
+    console.log('https://openseforim.org' + p.href, '|', p.chapter, '|', p.en.slice(0, 80));
+}
+```
+
+The texts in this index have the numbers of notes and pages loose among the words. Take a quotation from the Markdown or the JSONL.
 
 ### Get one chapter and find a passage
 
