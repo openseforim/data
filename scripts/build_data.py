@@ -138,7 +138,7 @@ def read_page(path):
                 page = f"p. {t}" if t[0].isdigit() else t
         par = e.getparent()
         r = {"lang": src_lang(src), "page": page, "src": text(src), "en": text(next(k for k in kids if is_en(k))),
-             "note": bool(cls(e) & {"fnrow", "note"} or re.fullmatch(r"fn-?\w+", uid) or par is not None and "fns" in cls(par))}
+             "note": bool(cls(e) & {"fnrow", "note"} or e.tag == "tr" and any(k.tag == "th" and k.text_content().strip() == "note" for k in kids) or re.fullmatch(r"fn-?\w+", uid) or par is not None and "fns" in cls(par))}
         while uid in rows and uid:                       # two passages with one ID (Even Boḥan, note 166): the second waits its turn
             uid += "\0"
         rows[uid or len(rows)] = r

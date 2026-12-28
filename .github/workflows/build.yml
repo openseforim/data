@@ -29,13 +29,8 @@ jobs:
         with: { python-version: "3.13" }
       - run: pip install lxml==5.4.0 markdown==3.8
       - name: The live works
-        run: |
-          mkdir -p live
-          get() { curl -sS --fail-early -f --retry 4 --compressed --parallel --parallel-max 24 -K "$1"; }
-          curl -sSf --retry 3 --compressed -o works.json https://openseforim.org/works.json
-          python scripts/fetch_live.py search works.json live > list && get list
-          python scripts/fetch_live.py pages works.json live > list && get list
-          find live -type f | wc -l; du -sm live
+        timeout-minutes: 15
+        run: python scripts/fetch_live.py live works.json
       - name: Markdown, JSONL, SQLite
         run: |
           set -o pipefail

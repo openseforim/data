@@ -4,6 +4,7 @@ Markdown, JSONL and SQLite copies of all the works of [Open Seforim](https://ope
 
 - `scripts/fetch_live.py`, `scripts/build_data.py`: read the live pages and the `search.json` of each work (the same files as [the library search](https://github.com/openseforim/search)) and write the data. The head of `build_data.py` describes the files. Each passage is compared, letter by letter, between the page and `search.json`; the build stops when more than 1% of a work differs.
 - `site/guide.md` is the guide; `scripts/guide_page.py` makes the HTML page from it. `test/run_guide.py` runs every example of the guide on the live files after each build, so an example that no longer works fails the run.
+- `test/live.js` compares passages of every work, in the JSONL and the Markdown, with the live pages. It runs in the console of a browser on <https://openseforim.org/> and does not use the code of the build.
 - `.github/workflows/build.yml` does all this each day and after a push. Nothing that it makes is in git.
 - `https://openseforim.org/llms.txt`, the entry for agents, is made by the site's own build (`write_llms` in `build.py` of [the site](https://github.com/openseforim/openseforim.github.io)).
 
