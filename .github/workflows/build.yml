@@ -1,0 +1,75 @@
+# The texts of Open Seforim as data (Markdown, JSONL, SQLite) from the live works; publishes https://openseforim.org/data/
+# and the release "latest"
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"      # after the library search (05:37), which reads the same files
+permissions:
+  contents: write             # the release "latest"
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+env:
+  PYTHONUTF8: "1"
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: pip install lxml==5.4.0 markdown==3.8
+      - name: The live works
+        run: |
+          mkdir -p live
+          get() { curl -sS --fail-early -f --retry 4 --compressed --parallel --parallel-max 24 -K "$1"; }
+          curl -sSf --retry 3 --compressed -o works.json https://openseforim.org/works.json
+          python scripts/fetch_live.py search works.json live > list && get list
+          python scripts/fetch_live.py pages works.json live > list && get list
+          find live -type f | wc -l; du -sm live
+      - name: Markdown, JSONL, SQLite
+        run: |
+          set -o pipefail
+          python scripts/build_data.py live works.json site rel | tee -a "$GITHUB_STEP_SUMMARY"
+          python scripts/guide_page.py site/guide.md site/index.html
+      - name: Stop when works or passages are missing, or the site is too large
+        run: |
+          python - <<'P'
+          import json, pathlib
+          m = json.load(open("site/works.json", encoding="utf-8"))
+          assert len(m["works"]) >= 33 and sum(w["text"] for w in m["works"]) > 150000, (len(m["works"]), m["passages"])
+          size = sum(f.stat().st_size for f in pathlib.Path("site").rglob("*") if f.is_file()) / 1e6
+          print(f"site {size:.0f} MB")
+          assert size < 900, "GitHub Pages: at most 1 GB"
+          P
+      - name: The whole library as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "The whole library" --notes "All the texts of Open Seforim in one file, made again each day from the live site. How to use it: https://openseforim.org/data/ . Texts and translations: CC BY-SA 4.0."
+          gh release upload latest rel/*.gz --clobber
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: deploy
+        uses: actions/deploy-pages@v4
+  examples:                   # the examples of the guide, on the live files
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: |
+          set -o pipefail
+          python test/run_guide.py site/guide.md | tee -a "$GITHUB_STEP_SUMMARY"

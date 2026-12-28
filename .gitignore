@@ -1,0 +1,7 @@
+live/
+rel/
+list
+works.json
+site/*
+!site/guide.md
+__pycache__/
