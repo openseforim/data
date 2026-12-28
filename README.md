@@ -6,7 +6,7 @@ Markdown, JSONL and SQLite copies of all the works of [Open Seforim](https://ope
 - `site/guide.md` is the guide; `scripts/guide_page.py` makes the HTML page from it. `test/run_guide.py` runs every example of the guide on the live files after each build, so an example that no longer works fails the run.
 - `test/live.js` compares passages of every work, in the JSONL and the Markdown, with the live pages. It runs in the console of a browser on <https://openseforim.org/> and does not use the code of the build.
 - `.github/workflows/build.yml` does all this each day and after a push. Nothing that it makes is in git.
-- `https://openseforim.org/llms.txt`, the entry for agents, is made by the site's own build (`write_llms` in `build.py` of [the site](https://github.com/openseforim/openseforim.github.io)).
+- `https://openseforim.org/llms.txt`, the entry for agents, is made by the site's own build (`llms_txt` in `build.py` of [the site](https://github.com/openseforim/openseforim.github.io)).
 
 **Where the files are, and why.** GitHub Pages allows 1 GB for a site, so the chapters and the JSONL of each work are there. The two files of the whole library are assets of the release `latest`, because Pages has a limit for its traffic.
 
