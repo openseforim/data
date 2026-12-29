@@ -223,9 +223,15 @@ def one_work(job):
     return slug, d["ch"], recs, lost, other
 
 
+def text_credit(w, page=""):
+    """The credit that the giver of the source text asks for, with its address (work.json "text_credit"); "" for a page whose text is our own."""
+    c = w.get("text_credit") or {}
+    return "" if page.rsplit("/", 1)[-1] in c.get("not_for", []) else ", ".join(x for x in (c.get("label"), c.get("url")) if x)
+
+
 def md_head(w, extra):
     lic = w.get("licence") or {}
-    v = {"work": plain(w["title"]), "author": w.get("author", ""), **extra, "licence": f"{lic.get('name', '')} {lic.get('url', '')}".strip(),
+    v = {"work": plain(w["title"]), "author": w.get("author", ""), **extra, "source_text_credit": text_credit(w, extra.get("page", "")), "licence": f"{lic.get('name', '')} {lic.get('url', '')}".strip(),
          "doi": f"https://doi.org/{w['doi']}" if w.get("doi") else ""}
     return "---\n" + "".join(f"{k}: {json.dumps(x, ensure_ascii=False)}\n" for k, x in v.items() if x) + "---\n\n"
 
@@ -372,7 +378,8 @@ def main(live, works_json, out, rel):
             info = {"slug": slug, "title": plain(w["title"]), "title_he": w.get("title_he", ""), "author": w.get("author", ""), "status": plain(w.get("status_label")), "url": w["url"],
                     "source_languages": sorted({r["lang"] for r in recs if r["lang"]}), "chapters": len(chapters), "text": k["text"], "notes": k["note"],
                     "markdown": f"{SITE}/data/{slug}/index.md", "jsonl": f"{SITE}/data/{slug}.jsonl", "jsonl_bytes": len(lines.encode("utf-8")),
-                    "licence": w.get("licence"), "doi": w.get("doi"), "cite": plain(w.get("cite"))}
+                    "licence": w.get("licence"), "doi": w.get("doi"), "cite": plain(w.get("cite")),
+                    **({"text_credit": text_credit(w)} if text_credit(w) else {})}
             infos.append(info)
             save(out / slug, md_index(w, chapters, info))
             if table:
