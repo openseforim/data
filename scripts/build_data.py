@@ -36,6 +36,7 @@ LANGS = {"he", "la", "de", "syr", "ar"}
 DROP = {"ptool", "anchor", "scanlink", "fix", "scanimg", "ln", "sn", "n", "fnback", "fnup"}       # the tools of a page, as in oskit.export (JUNK)
 DROP_A = {"self", "sefaria", "sef-entry"}
 NOTE_DROP = {"tn-lbl", "adto"}
+NO_LABEL = {"warn", "ed"}      # marks whose label search.json leaves out: the translator's notes, the editor's notes on the print (kit 0.37.1)
 BLOCKS = {"p", "div", "li", "h2", "h3", "h4", "tr"}
 OUR = re.compile(r"\[\^[^\]\s]*\]|\[pp?\. [^\]]*\]")          # the marks that this script puts in a text
 JK = "\ue000"
@@ -71,10 +72,10 @@ def text(e, more=frozenset()):
         c = cls(x)
         if x.tag in ("button", "script", "style") or c & (DROP | more) or x.tag == "a" and c & DROP_A:
             out.append(JK)
-        elif x.tag == "sup" or "warn" in c or x.tag == "a" and "fn" in c:
+        elif x.tag == "sup" or "warn" in c or x.tag == "a" and c & {"fn", "ed"}:
             a = x if x.tag == "a" else next(x.iter("a"), None)
             to = (a.get("href") or "") if a is not None else ""
-            lab = "" if "warn" in c or a is not None and "warn" in cls(a) else label(x)
+            lab = "" if c & NO_LABEL or a is not None and cls(a) & NO_LABEL else label(x)
             if to[:1] == "#":
                 out.append(f"\ue001[^{to[1:]}]")
                 letters.append(lab)
